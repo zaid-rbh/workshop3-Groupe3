@@ -12,9 +12,11 @@ pipeline {
     }
 
     environment {
-        DOCKER_HOST = 'tcp://host.docker.internal:2375'
-        IMAGE       = "vulnerableshop:${BUILD_NUMBER}"
-        TRIVY_IMAGE = 'aquasec/trivy:latest'
+        DOCKER_HOST    = 'tcp://host.docker.internal:2375'
+        IMAGE          = "vulnerableshop:${BUILD_NUMBER}"
+        TRIVY_IMAGE    = 'aquasec/trivy:latest'
+        DOCKERFILE     = "${params.DOCKERFILE ?: 'Dockerfile'}"
+        BLOCK_SEVERITY = "${params.BLOCK_SEVERITY ?: 'HIGH,CRITICAL'}"
     }
 
     tools {

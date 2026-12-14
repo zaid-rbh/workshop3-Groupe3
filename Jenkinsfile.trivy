@@ -1,0 +1,105 @@
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    parameters {
+        choice(name: 'DOCKERFILE', choices: ['Dockerfile', 'Dockerfile.hardened'], description: 'Dockerfile à scanner')
+        choice(name: 'BLOCK_SEVERITY', choices: ['HIGH,CRITICAL', 'CRITICAL'], description: 'Seuil de blocage Trivy')
+    }
+
+    environment {
+        DOCKER_HOST = 'tcp://host.docker.internal:2375'
+        IMAGE       = "vulnerableshop:${BUILD_NUMBER}"
+        TRIVY_IMAGE = 'aquasec/trivy:latest'
+    }
+
+    tools {
+        maven 'Maven3'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'mvn -B clean verify'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh 'docker build -f $DOCKERFILE -t $IMAGE .'
+            }
+        }
+
+        stage('Trivy Report') {
+            steps {
+                sh '''
+                    docker pull $TRIVY_IMAGE
+
+                    # Rapport lisible (HIGH et CRITICAL) : vulnerabilites, mauvaises configurations, secrets
+                    docker run --rm \
+                        -v /var/run/docker.sock:/var/run/docker.sock \
+                        -v trivy-cache:/root/.cache/ \
+                        $TRIVY_IMAGE image \
+                        --scanners vuln,misconfig,secret \
+                        --severity HIGH,CRITICAL \
+                        --format table \
+                        $IMAGE > trivy-report.txt
+                    cat trivy-report.txt
+
+                    # Rapport JSON complet (toutes severites)
+                    docker run --rm \
+                        -v /var/run/docker.sock:/var/run/docker.sock \
+                        -v trivy-cache:/root/.cache/ \
+                        $TRIVY_IMAGE image \
+                        --scanners vuln,misconfig,secret \
+                        --format json \
+                        $IMAGE > trivy-report.json
+
+                    # Rapport HTML
+                    docker run --rm \
+                        -v /var/run/docker.sock:/var/run/docker.sock \
+                        -v trivy-cache:/root/.cache/ \
+                        $TRIVY_IMAGE image \
+                        --scanners vuln,misconfig,secret \
+                        --severity HIGH,CRITICAL \
+                        --format template --template "@contrib/html.tpl" \
+                        $IMAGE > trivy-report.html
+                '''
+            }
+        }
+
+        stage('Trivy Gate') {
+            steps {
+                // Code de sortie 1 si une vulnerabilite corrigeable atteint le seuil.
+                sh '''
+                    docker run --rm \
+                        -v /var/run/docker.sock:/var/run/docker.sock \
+                        -v trivy-cache:/root/.cache/ \
+                        $TRIVY_IMAGE image \
+                        --scanners vuln \
+                        --severity $BLOCK_SEVERITY \
+                        --ignore-unfixed \
+                        --exit-code 1 \
+                        $IMAGE
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'trivy-report.*', allowEmptyArchive: true
+            echo "Pipeline terminé (Dockerfile: ${params.DOCKERFILE}, seuil: ${params.BLOCK_SEVERITY})"
+        }
+    }
+}

@@ -3,7 +3,7 @@ pipeline {
 
     options {
         disableConcurrentBuilds()
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 60, unit: 'MINUTES')
     }
 
     parameters {
@@ -51,7 +51,7 @@ pipeline {
                     docker run --rm \
                         -v /var/run/docker.sock:/var/run/docker.sock \
                         -v trivy-cache:/root/.cache/ \
-                        $TRIVY_IMAGE image \
+                        $TRIVY_IMAGE image --timeout 20m \
                         --scanners vuln,misconfig,secret \
                         --severity HIGH,CRITICAL \
                         --format table \
@@ -62,7 +62,7 @@ pipeline {
                     docker run --rm \
                         -v /var/run/docker.sock:/var/run/docker.sock \
                         -v trivy-cache:/root/.cache/ \
-                        $TRIVY_IMAGE image \
+                        $TRIVY_IMAGE image --timeout 20m \
                         --scanners vuln,misconfig,secret \
                         --format json \
                         $IMAGE > trivy-report.json
@@ -71,7 +71,7 @@ pipeline {
                     docker run --rm \
                         -v /var/run/docker.sock:/var/run/docker.sock \
                         -v trivy-cache:/root/.cache/ \
-                        $TRIVY_IMAGE image \
+                        $TRIVY_IMAGE image --timeout 20m \
                         --scanners vuln,misconfig,secret \
                         --severity HIGH,CRITICAL \
                         --format template --template "@contrib/html.tpl" \
@@ -87,7 +87,7 @@ pipeline {
                     docker run --rm \
                         -v /var/run/docker.sock:/var/run/docker.sock \
                         -v trivy-cache:/root/.cache/ \
-                        $TRIVY_IMAGE image \
+                        $TRIVY_IMAGE image --timeout 20m \
                         --scanners vuln \
                         --severity $BLOCK_SEVERITY \
                         --ignore-unfixed \
